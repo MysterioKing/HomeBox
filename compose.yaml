@@ -1,0 +1,15 @@
+name: homebox
+
+services:
+  homebox:
+    image: homebox:1.0
+    build: .
+    ports:
+      - "127.0.0.1:8080:3000"
+    volumes:
+      - homebox-data:/app/data
+    restart: unless-stopped
+    init: true
+
+volumes:
+  homebox-data:

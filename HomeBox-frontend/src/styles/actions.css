@@ -1,0 +1,7 @@
+/* Светлые иконки из Figma сохраняют исходный цвет и получают контрастную подложку. */
+.back-link>.icon{background:var(--color-muted);padding:4px;border-radius:50%}
+.document-row>.icon{background:var(--color-primary);padding:6px;border-radius:6px}
+.icon-button:has(>.icon[src$="upload.svg"]),.icon-button:has(>.icon[src$="download.svg"]){background:var(--color-primary)}
+.icon-button:has(>.icon[src$="upload.svg"]):hover,.icon-button:has(>.icon[src$="download.svg"]):hover{background:var(--color-primary-hover)}
+.details>div{grid-template-columns:42% minmax(0,1fr)}
+@media(max-width:767px){.details>div{grid-template-columns:40% minmax(0,1fr)}.bottom-nav .icon{max-height:none}}

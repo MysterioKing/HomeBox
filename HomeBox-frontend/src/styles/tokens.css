@@ -1,0 +1,29 @@
+/* Общие значения из финальных Desktop / Final и Mobile / Final в Figma. */
+:root {
+  --color-bg: #f8fafc;
+  --color-surface: #fff;
+  --color-sidebar: #0f172a;
+  --color-text: #1e293b;
+  --color-muted: #64748b;
+  --color-subtle: #94a3b8;
+  --color-primary: #0d9488;
+  --color-primary-hover: #0f766e;
+  --color-primary-soft: #ccfbf1;
+  --color-border: #e2e8f0;
+  --color-danger: #dc2626;
+  --radius-input: 10px;
+  --radius-card: 16px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --sidebar-width: 260px;
+  --shadow-card: 0 4px 24px rgb(15 23 42 / 3%);
+  font-family: 'Manrope', sans-serif;
+  color: var(--color-text);
+  background: var(--color-bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}

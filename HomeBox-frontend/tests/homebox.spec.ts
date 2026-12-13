@@ -1,0 +1,124 @@
+import { test, expect, type Page } from '@playwright/test';
+import { resolve } from 'node:path';
+
+const password = 'HomeBox-Study-2026';
+async function register(page: Page, suffix: string) {
+  const email = `ui-${Date.now()}-${suffix}@example.test`;
+  await page.goto('/register');
+  await page.getByLabel('ВАШЕ ИМЯ').fill('Арсений Носков');
+  await page.getByLabel('EMAIL', { exact: true }).fill(email);
+  await page.getByLabel('ПАРОЛЬ', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Создать паспорт квартиры' }).click();
+  await expect(page.getByRole('heading', { name: 'Начнём с вашей квартиры' })).toBeVisible();
+  await page.getByLabel('Название квартиры').fill('Квартира для проверки');
+  await page.getByLabel('Адрес · необязательно').fill('Москва, Учебная улица, 5');
+  await page.getByRole('button', { name: 'Создать квартиру', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Добрый день, Арсений 👋' })).toBeVisible();
+  return email;
+}
+async function noOverflow(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
+}
+async function screenshot(page: Page, name: string) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: true });
+  const broken = await page.locator('img').evaluateAll(images => images.filter(image => !image.complete || image.naturalWidth === 0).length);
+  expect(broken).toBe(0);
+}
+
+test('Desktop: аккаунт, комнаты, CRUD вещей, документы, поиск, сохранность и ошибки', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/login'); await screenshot(page, 'desktop-login');
+  const email = await register(page, 'desktop');
+  await page.goto('/profile');
+  await page.getByRole('button', { name: '+ Добавить комнату' }).click();
+  await page.getByLabel('Название комнаты').fill('Кухня');
+  await page.getByRole('button', { name: 'Сохранить комнату' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.rooms-list')).toContainText('Кухня');
+  await page.getByRole('button', { name: '+ Добавить комнату' }).click();
+  await page.getByLabel('Название комнаты').fill('Кухня');
+  await page.getByRole('button', { name: 'Сохранить комнату' }).click();
+  await expect(page.getByRole('alert')).toContainText('уже существует');
+  await page.getByRole('button', { name: 'Закрыть окно' }).click();
+  await page.goto('/items/new');
+  await page.getByLabel('Название вещи *').fill('Холодильник Samsung');
+  await page.getByLabel('Категория *').selectOption({ label: 'Бытовая техника' });
+  await page.getByRole('combobox', { name: 'Комната', exact: true }).selectOption({ label: 'Кухня' });
+  await page.getByLabel('Бренд', { exact: true }).fill('Samsung');
+  await page.getByLabel('Стоимость в рублях').fill('34999,50');
+  await page.getByLabel('Дата покупки').fill('2026-01-01');
+  await page.getByLabel('Конец гарантии').fill('2025-01-01');
+  await page.getByRole('button', { name: 'Сохранить вещь в паспорт' }).click();
+  await expect(page.getByRole('alert')).toContainText('раньше покупки');
+  await page.getByLabel('Конец гарантии').fill('2099-01-01');
+  await screenshot(page, 'desktop-add');
+  await page.getByRole('button', { name: 'Сохранить вещь в паспорт' }).click();
+  await expect(page.getByRole('heading', { name: 'Холодильник Samsung', exact: true })).toBeVisible();
+  const itemUrl = page.url();
+  await expect(page.locator('.details')).toContainText('34');
+  await page.getByRole('button', { name: 'Загрузить документ', exact: true }).click();
+  await page.locator('input[type=file]').setInputFiles(resolve('../HomeBox-backend/postman/sample-receipt.pdf'));
+  await page.getByRole('button', { name: 'Сохранить документ' }).click();
+  await expect(page.getByRole('heading', { name: 'Связанные документы (1)' })).toBeVisible();
+  await screenshot(page, 'desktop-detail');
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: /sample-receipt.pdf/ }).click();
+  expect((await downloaded).suggestedFilename()).toBe('sample-receipt.pdf');
+  await page.getByRole('link', { name: 'Редактировать', exact: true }).click();
+  await page.getByLabel('Заметка', { exact: true }).fill('Проверено на защите');
+  await page.getByRole('button', { name: 'Сохранить изменения' }).click();
+  await expect(page.locator('.item-note')).toContainText('Проверено на защите');
+  await page.reload(); await expect(page.locator('.item-note')).toContainText('Проверено на защите');
+  await page.goto('/items');
+  await page.getByLabel('Поиск по названию').fill('ХОЛОД');
+  await page.getByRole('button', { name: 'Найти', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Холодильник Samsung', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/q=/); await screenshot(page, 'desktop-items');
+  await page.goto('/'); await expect(page.locator('.stat-card').first()).toContainText('1'); await screenshot(page, 'desktop-dashboard');
+  await page.goto('/documents'); await expect(page.locator('.documents-table')).toContainText('sample-receipt.pdf'); await screenshot(page, 'desktop-documents');
+  await page.goto('/profile'); await screenshot(page, 'desktop-profile');
+  await page.getByRole('button', { name: 'Удалить комнату Кухня', exact: true }).click();
+  await page.getByRole('button', { name: 'Удалить комнату', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto(itemUrl); await expect(page.locator('.details')).toContainText('Не указана');
+  await page.route('**/api/v1/items?**', route => route.abort());
+  await page.goto('/items'); await expect(page.getByRole('alert')).toContainText('Не удалось связаться');
+  await page.unroute('**/api/v1/items?**'); await page.getByRole('button', { name: 'Повторить', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Холодильник Samsung', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Удалить Холодильник Samsung', exact: true }).click();
+  await page.getByRole('button', { name: 'Удалить вещь', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Вещи не найдены' })).toBeVisible();
+  await page.goto('/documents'); await expect(page.getByRole('heading', { name: 'Документы не найдены' })).toBeVisible();
+  await page.getByRole('button', { name: 'Выйти из аккаунта' }).first().click();
+  await page.getByLabel('EMAIL', { exact: true }).fill(email);
+  await page.getByLabel('ПАРОЛЬ', { exact: true }).fill('wrong-password');
+  await page.getByRole('button', { name: 'Войти в паспорт квартиры' }).click();
+  await expect(page.getByRole('alert')).toContainText('Неверный email или пароль');
+  await page.getByLabel('ПАРОЛЬ', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Войти в паспорт квартиры' }).click();
+  await expect(page.getByRole('heading', { name: 'Добрый день, Арсений 👋' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Mobile: 390 px, формы, карточки, навигация, отсутствие горизонтальной прокрутки', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/login'); await noOverflow(page); await screenshot(page, 'mobile-login');
+  await register(page, 'mobile'); await noOverflow(page); await screenshot(page, 'mobile-dashboard-empty');
+  await page.goto('/items/new');
+  await page.getByLabel('Название вещи *').fill('Телевизор LG');
+  await page.getByLabel('Категория *').selectOption({ label: 'Электроника' });
+  await page.getByLabel('Дата покупки').fill('2025-01-01');
+  await page.getByLabel('Конец гарантии').fill('2025-12-31');
+  await noOverflow(page); await screenshot(page, 'mobile-add');
+  await page.getByRole('button', { name: 'Сохранить вещь в паспорт' }).click();
+  await expect(page.getByRole('heading', { name: 'Телевизор LG', exact: true })).toBeVisible();
+  await noOverflow(page); await screenshot(page, 'mobile-detail');
+  await page.getByRole('navigation', { name: 'Мобильная навигация' }).getByRole('link', { name: 'Вещи', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Телевизор LG', exact: true })).toBeVisible();
+  await noOverflow(page); await screenshot(page, 'mobile-items');
+  await page.goto('/documents'); await noOverflow(page); await screenshot(page, 'mobile-documents');
+  await page.goto('/profile'); await noOverflow(page); await screenshot(page, 'mobile-profile');
+  await page.route('**/api/v1/items?**', route => route.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"Требуется действующий токен"}' }));
+  await page.goto('/items'); await expect(page.getByRole('heading', { name: 'Добро пожаловать' })).toBeVisible();
+});
